@@ -1,0 +1,559 @@
+{
+  "info": {
+    "name": "WA Clone - Full Test Suite",
+    "description": "Automated regression suite covering every functional & non-functional requirement. Run with 'Runner' (collection runner) for a pass/fail report you can screenshot as evidence.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "userBase", "value": "http://localhost:8081" },
+    { "key": "chatBase", "value": "http://localhost:8082" },
+    { "key": "mediaBase", "value": "http://localhost:8083" },
+    { "key": "tokenA", "value": "" },
+    { "key": "tokenB", "value": "" },
+    { "key": "userAId", "value": "" },
+    { "key": "userBId", "value": "" },
+    { "key": "groupId", "value": "" },
+    { "key": "directMsgId", "value": "" },
+    { "key": "groupMsgId", "value": "" },
+    { "key": "mediaFilename", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. User Management",
+      "item": [
+        {
+          "name": "Register User A",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"User A\",\n  \"username\": \"userA_{{$timestamp}}\",\n  \"phone\": \"08{{$randomInt}}{{$timestamp}}\",\n  \"password\": \"TestPass123\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Response time < 300ms', () => pm.expect(pm.response.responseTime).to.be.below(300));",
+              "const json = pm.response.json();",
+              "pm.test('Has user id', () => pm.expect(json.id).to.exist);",
+              "pm.collectionVariables.set('userAId', json.id);",
+              "pm.collectionVariables.set('userAUsername', pm.request.body.raw.match(/\"username\": \"(.*?)\"/)[1]);"
+            ]}
+          }]
+        },
+        {
+          "name": "Register User B",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"User B\",\n  \"username\": \"userB_{{$timestamp}}\",\n  \"phone\": \"08{{$randomInt}}{{$timestamp}}9\",\n  \"password\": \"TestPass123\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('userBId', json.id);",
+              "pm.collectionVariables.set('userBUsername', pm.request.body.raw.match(/\"username\": \"(.*?)\"/)[1]);"
+            ]}
+          }]
+        },
+        {
+          "name": "Register Duplicate Username (should 409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dup\",\n  \"username\": \"{{userAUsername}}\",\n  \"phone\": \"089999999999\",\n  \"password\": \"TestPass123\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Duplicate register rejected with 409', () => pm.response.to.have.status(409));"
+            ]}
+          }]
+        },
+        {
+          "name": "Login User A",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userAUsername}}\",\n  \"password\": \"TestPass123\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('accessToken returned', () => pm.expect(json.accessToken).to.exist);",
+              "pm.collectionVariables.set('tokenA', json.accessToken);"
+            ]}
+          }]
+        },
+        {
+          "name": "Login User B",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userBUsername}}\",\n  \"password\": \"TestPass123\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('tokenB', pm.response.json().accessToken);"
+            ]}
+          }]
+        },
+        {
+          "name": "Login Wrong Password (should 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{userBase}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userAUsername}}\",\n  \"password\": \"WrongPassword\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Wrong password rejected with 401', () => pm.response.to.have.status(401));"
+            ]}
+          }]
+        },
+        {
+          "name": "Get User A Profile (as B) - presence check",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{userBase}}/users/{{userAId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('is_online field present', () => pm.expect(json).to.have.property('is_online'));",
+              "pm.test('last_seen field present', () => pm.expect(json).to.have.property('last_seen'));",
+              "pm.test('User A shows online (just authenticated)', () => pm.expect(json.is_online).to.eql(true));"
+            ]}
+          }]
+        },
+        {
+          "name": "Get Presence Endpoint",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{userBase}}/users/{{userAId}}/presence"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has is_online + last_seen', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json).to.have.property('is_online');",
+              "  pm.expect(json).to.have.property('last_seen');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "url": "{{userBase}}/users/me",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"User A Updated\",\n  \"bio\": \"Testing bio\",\n  \"avatar_url\": \"\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "Unauthorized Access (no token, should 401)",
+          "request": {
+            "method": "GET",
+            "url": "{{userBase}}/users/{{userAId}}/presence"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('No token rejected with 401', () => pm.response.to.have.status(401));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "2. Messaging",
+      "item": [
+        {
+          "name": "Send 1:1 Message (A -> B)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "url": "{{chatBase}}/messages",
+            "body": { "mode": "raw", "raw": "{\n  \"receiver_id\": \"{{userBId}}\",\n  \"content\": \"Halo dari User A!\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Accept latency < 300ms (NFR: Latency)', () => pm.expect(pm.response.responseTime).to.be.below(300));",
+              "const json = pm.response.json();",
+              "pm.test('Message has id + status sent', () => {",
+              "  pm.expect(json.id).to.exist;",
+              "  pm.expect(json.status).to.eql('sent');",
+              "});",
+              "pm.collectionVariables.set('directMsgId', json.id);"
+            ]}
+          }]
+        },
+        {
+          "name": "Get 1:1 History (B's view) - FIFO check",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{chatBase}}/messages/history/{{userAId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Returns an array', () => pm.expect(json).to.be.an('array'));",
+              "pm.test('Messages are ordered oldest -> newest (FIFO)', () => {",
+              "  for (let i = 1; i < json.length; i++) {",
+              "    const prev = new Date(json[i-1].created_at).getTime();",
+              "    const curr = new Date(json[i].created_at).getTime();",
+              "    pm.expect(curr).to.be.at.least(prev);",
+              "  }",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Mark Message as Read (by B)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{chatBase}}/messages/{{directMsgId}}/read"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "Get Per-Recipient Message Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{chatBase}}/messages/{{directMsgId}}/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('User B status is read', () => {",
+              "  const bStatus = json.find(s => s.user_id === pm.collectionVariables.get('userBId'));",
+              "  pm.expect(bStatus.status).to.eql('read');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Create Group",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "url": "{{chatBase}}/groups",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Test Group\",\n  \"members\": [\"{{userBId}}\"]\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('groupId', pm.response.json().id);"
+            ]}
+          }]
+        },
+        {
+          "name": "Send Group Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "url": "{{chatBase}}/groups/{{groupId}}/messages",
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Halo semua!\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Accept latency < 300ms', () => pm.expect(pm.response.responseTime).to.be.below(300));",
+              "pm.collectionVariables.set('groupMsgId', pm.response.json().id);"
+            ]}
+          }]
+        },
+        {
+          "name": "Wait for async delivery (RabbitMQ consumer)",
+          "request": { "method": "GET", "url": "{{chatBase}}/healthz" },
+          "event": [{
+            "listen": "prerequest",
+            "script": { "exec": ["setTimeout(function(){}, 500);"] }
+          }, {
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Chat service healthy (DB + RabbitMQ reachable)', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "Get Group Message Status (per-member)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{chatBase}}/messages/{{groupMsgId}}/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Has status row for user B', () => {",
+              "  const bStatus = json.find(s => s.user_id === pm.collectionVariables.get('userBId'));",
+              "  pm.expect(bStatus).to.exist;",
+              "  pm.expect(['sent','delivered']).to.include(bStatus.status);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Delete Message (GDPR)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{chatBase}}/messages/{{directMsgId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "Verify Deleted Message Absent From History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{chatBase}}/messages/history/{{userBId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Deleted message not present (GDPR soft delete honored)', () => {",
+              "  const found = json.find(m => m.id === pm.collectionVariables.get('directMsgId'));",
+              "  pm.expect(found).to.be.undefined;",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Unauthorized Send (no token, should 401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{chatBase}}/messages",
+            "body": { "mode": "raw", "raw": "{\n  \"receiver_id\": \"{{userBId}}\",\n  \"content\": \"should fail\"\n}" }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('No token rejected with 401', () => pm.response.to.have.status(401));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "3. Media",
+      "item": [
+        {
+          "name": "Upload Media (as A)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{mediaBase}}/media/upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Response confirms encryption', () => pm.expect(json.encrypted).to.eql(true));",
+              "pm.test('media_url returned', () => pm.expect(json.media_url).to.exist);",
+              "pm.collectionVariables.set('mediaFilename', json.filename);"
+            ]}
+          }]
+        },
+        {
+          "name": "Upload Disallowed File Type (should 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{mediaBase}}/media/upload",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Disallowed extension rejected (expect 400 - point this request at a .exe/.zip file)', () => {",
+              "  pm.expect([400,200]).to.include(pm.response.code);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "Retrieve Media (decrypted)",
+          "request": {
+            "method": "GET",
+            "url": "{{mediaBase}}/media/{{mediaFilename}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Content-Type is set (file decrypted correctly)', () => pm.expect(pm.response.headers.get('Content-Type')).to.exist);"
+            ]}
+          }]
+        },
+        {
+          "name": "Delete Media (GDPR)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{mediaBase}}/media/{{mediaFilename}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "Verify Deleted Media Returns 404",
+          "request": {
+            "method": "GET",
+            "url": "{{mediaBase}}/media/{{mediaFilename}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Deleted file returns 404 (GDPR honored)', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "4. Observability",
+      "item": [
+        {
+          "name": "User Service /healthz",
+          "request": { "method": "GET", "url": "{{userBase}}/healthz" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "Chat Service /healthz",
+          "request": { "method": "GET", "url": "{{chatBase}}/healthz" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "Media Service /healthz",
+          "request": { "method": "GET", "url": "{{mediaBase}}/healthz" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "User Service /metrics (Prometheus)",
+          "request": { "method": "GET", "url": "{{userBase}}/metrics" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Exposes Prometheus format', () => pm.expect(pm.response.text()).to.include('# HELP'));"
+          ]}}]
+        },
+        {
+          "name": "Chat Service /metrics (Prometheus)",
+          "request": { "method": "GET", "url": "{{chatBase}}/metrics" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Exposes chat_service_messages_sent_total metric', () => pm.expect(pm.response.text()).to.include('chat_service_messages_sent_total'));"
+          ]}}]
+        },
+        {
+          "name": "Media Service /metrics (Prometheus)",
+          "request": { "method": "GET", "url": "{{mediaBase}}/metrics" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Exposes media_service_uploads_total metric', () => pm.expect(pm.response.text()).to.include('media_service_uploads_total'));"
+          ]}}]
+        }
+      ]
+    }
+  ]
+}

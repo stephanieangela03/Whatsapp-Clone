@@ -1,0 +1,8 @@
+# Generated secrets - keep this file OUT of git (add .env to .gitignore).
+# JWT_SECRET must stay identical across user-service and chat-service,
+# otherwise tokens issued by user-service won't validate on chat-service/WebSocket.
+JWT_SECRET=d6ba13a15bf05ca8dd8670b581aa46ed4a1491316f7848462146be101d758368
+
+# ENCRYPTION_KEY must be EXACTLY 32 characters (AES-256). Used by media-service
+# for the mock end-to-end encryption of uploaded files.
+ENCRYPTION_KEY=osHs0KjFryl+4aRG3I8Imdz7oPaH5X0D

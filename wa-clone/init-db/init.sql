@@ -1,0 +1,9 @@
+-- Create databases
+CREATE DATABASE IF NOT EXISTS wa_users;
+CREATE DATABASE IF NOT EXISTS wa_chat;
+CREATE DATABASE IF NOT EXISTS wa_media;
+
+-- Grant privileges
+GRANT ALL PRIVILEGES ON DATABASE wa_users TO postgres;
+GRANT ALL PRIVILEGES ON DATABASE wa_chat TO postgres;
+GRANT ALL PRIVILEGES ON DATABASE wa_media TO postgres;
